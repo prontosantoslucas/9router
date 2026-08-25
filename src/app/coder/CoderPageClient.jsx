@@ -9,6 +9,9 @@ import { ChatComposer } from "@/shared/components/primitives/ChatComposer";
 import { CoderWorkspace } from "@/app/chat/components/CoderWorkspace";
 import { enhanceUserPrompt, processOpenClaudePrompt } from "@/lib/coder/openclaudeEngine";
 import { saveCheckpoint } from "@/lib/coder/checkpointStore";
+import AssistenteCriacao from "./components/AssistenteCriacao";
+import { useProjetosCoder } from "./hooks/useProjetosCoder";
+import { montarPromptDoBrief } from "@/lib/coder/briefPrompt";
 
 export default function CoderPageClient() {
   return (
@@ -78,6 +81,9 @@ function CoderShell() {
 
   const [coderFiles, setCoderFiles] = useState([]);
   const [coderProjectName, setCoderProjectName] = useState("Nova Aplicação");
+  const [assistenteAberto, setAssistenteAberto] = useState(false);
+  const [briefAtual, setBriefAtual] = useState(null);
+  const projetosCoder = useProjetosCoder();
   const [coderLogs, setCoderLogs] = useState([
     { type: "info", text: "Ambiente Coder Lovable inicializado com motor OpenClaude." },
   ]);
@@ -123,7 +129,7 @@ function CoderShell() {
   };
 
   // Núcleo compartilhado por geração normal e por auto-correção
-  const runGeneration = async (prompt, { isFix = false } = {}) => {
+  const runGeneration = async (prompt, { isFix = false, arquivosIniciais = null } = {}) => {
     if (!prompt || isGenerating) return;
     setLastError(null);
     setIsGenerating(true);
@@ -132,11 +138,14 @@ function CoderShell() {
     setCoderLogs((prev) => [...prev, { type: "command", text: `${isFix ? "Fix" : "Prompt"}: ${prompt.slice(0, 60)}...` }]);
 
     try {
-      let finalFiles = coderFiles;
+      // Com arquivosIniciais (ex.: src/logo.ts), a base e ela: o estado do React
+      // ainda nao refletiu o setCoderFiles chamado no mesmo tick.
+      const base = arquivosIniciais || coderFiles;
+      let finalFiles = base;
       setExecutionStep(2); // Generating files
       const { message } = await processOpenClaudePrompt({
         prompt,
-        currentFiles: coderFiles,
+        currentFiles: base,
         model: modelo,
         onStreamMessage: (msg) => {
           setStatusText(msg);
@@ -153,6 +162,13 @@ function CoderShell() {
       setExecutionStep(4); // Done
       // Salva snapshot no histórico de checkpoints (Lovable Version History)
       saveCheckpoint(coderProjectName, prompt, finalFiles);
+      // Persistencia de verdade, no servidor. O checkpoint acima e localStorage:
+      // se perde ao limpar o navegador e nao passa de um dispositivo a outro.
+      if (projetosCoder.ativoId) {
+        projetosCoder.salvar(projetosCoder.ativoId, { files: finalFiles, lastPrompt: prompt });
+      } else {
+        projetosCoder.criar({ name: coderProjectName, brief: briefAtual || {}, files: finalFiles, lastPrompt: prompt });
+      }
 
       pushMessage(
         "assistant",
@@ -167,6 +183,30 @@ function CoderShell() {
       setStatusText("");
       setTimeout(() => setExecutionStep(0), 4000);
     }
+  };
+
+  // Assistente -> geracao. O brief responde as perguntas UMA vez e fica salvo
+  // no projeto, para regerar depois sem o usuario repetir tudo.
+  const gerarDoBrief = async (brief) => {
+    setAssistenteAberto(false);
+    setBriefAtual(brief);
+    setCoderProjectName(brief.nome || "Novo site");
+
+    // Projeto novo: zera o estado para nao misturar arquivos do anterior.
+    projetosCoder.setAtivoId(null);
+    setMessages([]);
+    setLastError(null);
+
+    // O logo entra como MODULO (src/logo.ts). O VFS do preview so serve
+    // .ts/.tsx/.js/.jsx/.css, entao imagem em public/ daria 404 no iframe.
+    const iniciais = brief.logoDataUri
+      ? [{ path: "src/logo.ts", content: `export default ${JSON.stringify(brief.logoDataUri)};` }]
+      : [];
+    setCoderFiles(iniciais);
+
+    const prompt = montarPromptDoBrief(brief);
+    pushMessage("user", `Criar o site de "${brief.nome}"`);
+    await runGeneration(prompt, { arquivosIniciais: iniciais });
   };
 
   const handleSend = async (text) => {
@@ -408,6 +448,26 @@ function CoderShell() {
             setTerminalLogs={setCoderLogs}
             projectName={coderProjectName}
             setProjectName={setCoderProjectName}
+            projetos={projetosCoder.projetos}
+            projetoAtivoId={projetosCoder.ativoId}
+            erroProjetos={projetosCoder.erro}
+            onSelecionarProjeto={async (id) => {
+              const proj = await projetosCoder.abrir(id);
+              if (!proj) return;
+              setCoderFiles(proj.files || []);
+              setCoderProjectName(proj.name);
+              setBriefAtual(proj.brief || null);
+            }}
+            onCriarProjeto={() => setAssistenteAberto(true)}
+            onRenomearProjeto={async (id, nome) => {
+              const proj = await projetosCoder.renomear(id, nome);
+              // O titulo na tela acompanha, mas so quando e o projeto aberto.
+              if (proj && id === projetosCoder.ativoId) setCoderProjectName(proj.name);
+            }}
+            onApagarProjeto={async (id) => {
+              await projetosCoder.apagar(id);
+              if (id === projetosCoder.ativoId) { setCoderFiles([]); setBriefAtual(null); }
+            }}
             standalone={false}
             onPreviewError={handlePreviewError}
             onPreviewReady={handlePreviewReady}
@@ -420,6 +480,13 @@ function CoderShell() {
           />
         </main>
       </div>
+
+      <AssistenteCriacao
+        aberto={assistenteAberto}
+        brief={briefAtual}
+        onFechar={() => setAssistenteAberto(false)}
+        onGerar={gerarDoBrief}
+      />
     </div>
   );
 }

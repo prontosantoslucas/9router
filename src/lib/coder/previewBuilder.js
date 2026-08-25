@@ -27,6 +27,7 @@ export function buildPreviewDoc(files = [], projectName = "App", options = {}) {
   const entry = pickEntry(nonEmpty);
 
   if (!entry) {
+    // Estado vazio: não há projeto, logo não há tema declarado para respeitar.
     return `<!DOCTYPE html>
 <html lang="pt-BR" class="dark">
 <body style="background:#09090b;color:#8e8e9c;font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0">
@@ -49,10 +50,35 @@ export function buildPreviewDoc(files = [], projectName = "App", options = {}) {
     .join("\n")
     .replace(/@import\s+["']tailwindcss["'];?/g, "");
 
+  // ────────────────────────────────────────────────────────────────
+  // O index.html gerado era IGNORADO por completo aqui.
+  //
+  // Consequência prática: o modelo escolhia a tipografia e a carregava por
+  // <link> no index.html — como manda o próprio prompt — e o preview renderizava
+  // com fonte de fallback. O site aparecia sem a identidade que tinha sido
+  // projetada, e a culpa parecia ser do gerador.
+  //
+  // Só entram folhas de estilo REMOTAS (https). Caminho local não existe dentro
+  // do iframe, e um <link href="/styles.css"> viraria 404 silencioso.
+  // ────────────────────────────────────────────────────────────────
+  const indexHtml = nonEmpty.find((f) => /(^|\/)index\.html$/i.test(f.path))?.content || "";
+
+  const headLinks = (indexHtml.match(/<link\b[^>]*>/gi) || [])
+    .filter((tag) => /rel\s*=\s*["'](stylesheet|preconnect|dns-prefetch)["']/i.test(tag))
+    .filter((tag) => {
+      const href = tag.match(/href\s*=\s*["']([^"']+)["']/i)?.[1] || "";
+      return /^https:\/\//i.test(href);
+    })
+    .join("\n  ");
+
+  // Tema declarado pelo projeto. O shell fixava class="dark", então um design
+  // claro renderizava com as cores invertidas em relação ao que foi gerado.
+  const htmlClass = indexHtml.match(/<html\b[^>]*\bclass\s*=\s*["']([^"']*)["']/i)?.[1]?.trim() || "dark";
+
   const entryPath = "/" + entry.path.replace(/^\.?\//, "");
 
   return `<!DOCTYPE html>
-<html lang="pt-BR" class="dark">
+<html lang="pt-BR" class="${htmlClass}">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -81,6 +107,7 @@ export function buildPreviewDoc(files = [], projectName = "App", options = {}) {
       }
     }
   </script>
+  ${headLinks}
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.26.4/babel.min.js"></script>
   <script>

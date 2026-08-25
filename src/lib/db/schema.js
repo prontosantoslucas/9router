@@ -432,6 +432,29 @@ export const TABLES = {
       "CREATE INDEX IF NOT EXISTS idx_ck_contact ON crmCheckouts(contactId)",
     ],
   },
+  // Projetos do Coder. Persistidos no servidor, e não em localStorage como o
+  // checkpointStore: localStorage se perde ao limpar o navegador, não passa de
+  // um dispositivo para outro, e o histórico de lá é chaveado pelo NOME do
+  // projeto — renomear orfanaria tudo. Aqui a chave é o id, então renomear é
+  // só um UPDATE do campo `name`.
+  coderProjects: {
+    columns: {
+      id: "TEXT PRIMARY KEY",
+      name: "TEXT NOT NULL",
+      // Respostas do assistente de criação, guardadas para poder regenerar o
+      // site depois sem o usuário responder tudo de novo.
+      brief: "TEXT DEFAULT '{}'",
+      // Árvore de arquivos gerada (JSON). Pode ser grande; TEXT aguenta.
+      files: "TEXT DEFAULT '[]'",
+      lastPrompt: "TEXT",
+      createdAt: "TEXT NOT NULL",
+      updatedAt: "TEXT NOT NULL",
+    },
+    indexes: [
+      "CREATE INDEX IF NOT EXISTS idx_cp_updated ON coderProjects(updatedAt)",
+      "CREATE INDEX IF NOT EXISTS idx_cp_name ON coderProjects(name)",
+    ],
+  },
 };
 
 export function buildCreateTableSql(name, def) {

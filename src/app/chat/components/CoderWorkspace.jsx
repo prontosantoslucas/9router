@@ -29,6 +29,15 @@ export function CoderWorkspace({
   onSelectElement,
   onPromptSchema,
   onRestoreCheckpoint,
+  // Projetos persistidos. Opcionais: sem eles o workspace segue funcionando
+  // como antes (é assim que o /chat usa, sem gerenciar projetos).
+  projetos = null,
+  projetoAtivoId = null,
+  onSelecionarProjeto,
+  onCriarProjeto,
+  onRenomearProjeto,
+  onApagarProjeto,
+  erroProjetos = null,
 }) {
   const [viewMode, setViewMode] = useState("preview"); // "preview" | "inspect" | "code" | "diff" | "database"
   const [viewport, setViewport] = useState("desktop"); // "desktop" | "tablet" | "mobile"
@@ -449,16 +458,25 @@ export function CoderWorkspace({
       </div>
 
       {/* Modals */}
+      {/* Com projetos persistidos, a lista é real. Sem eles, mostra apenas o
+          projeto em edição — e sem inventar contagem: files.length é o número
+          de verdade. */}
       <ProjectsModal
         isOpen={isProjectsOpen}
         onClose={() => setIsProjectsOpen(false)}
-        projects={[{ id: "p1", name: projectName || "Meu Projeto Coder", filesCount: files.length }]}
-        activeProjectId="p1"
-        onSelectProject={() => {}}
-        onCreateProject={() => {
-          if (setProjectName) setProjectName("Nova Aplicação");
-          if (setFiles) setFiles([]);
-        }}
+        projects={projetos || [{ id: "atual", name: projectName || "Projeto atual", fileCount: files.length }]}
+        activeProjectId={projetos ? projetoAtivoId : "atual"}
+        onSelectProject={onSelecionarProjeto || (() => {})}
+        onCreateProject={
+          onCriarProjeto ||
+          (() => {
+            if (setProjectName) setProjectName("Nova Aplicação");
+            if (setFiles) setFiles([]);
+          })
+        }
+        onRenameProject={onRenomearProjeto}
+        onDeleteProject={onApagarProjeto}
+        erro={erroProjetos}
       />
 
       <SupabaseModal isOpen={isSupabaseOpen} onClose={() => setIsSupabaseOpen(false)} />
