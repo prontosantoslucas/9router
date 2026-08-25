@@ -120,6 +120,13 @@ const PROIBICOES = [
   "NÃO faça o layout padrão de hero centralizado + três cards iguais + rodapé escuro.",
   "NÃO use emoji como ícone de seção.",
   "NÃO deixe texto placeholder (lorem ipsum, 'Sua descrição aqui'): escreva conteúdo real e específico do negócio.",
+  // Descoberto testando o prompt: pedir "conteúdo real e específico" faz o
+  // modelo INVENTAR especificidade — número de CRO, lista de convênios
+  // credenciados, regras de carência, CNPJ. Em demo é inofensivo; no site de um
+  // cliente real é publicidade falsa e questão de conselho de classe (CRO/CRM)
+  // ou de ANS. E o cliente publica sem notar, porque parece conteúdo legítimo.
+  "NÃO invente dado verificável ou regulado: registro profissional (CRO/CRM/OAB), CNPJ, nome de convênio ou seguradora como se fosse credenciado, preço, prazo de garantia, certificação, número de prêmio ou de pacientes atendidos.",
+  "Para esses campos use marcador explícito que o dono preenche — por exemplo `[CRO-SP 00000]`, `[convênios: preencher]`, `[a partir de R$ 000]` — e deixe o texto ao redor pronto. Marcador visível é honesto; dado inventado que parece verdadeiro é o oposto.",
 ];
 
 function estiloPorId(id) {
