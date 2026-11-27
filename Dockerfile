@@ -19,7 +19,10 @@ COPY . ./
 # Sem --ignore-scripts: permite que better-sqlite3 compile o addon nativo
 # (python3/make/g++ disponíveis neste estágio). O postinstall do agent
 # (git submodule update) falha graciosamente com "|| echo" no package.json.
-RUN cd apps/agent && npm install --omit=dev --no-audit --no-fund
+# O COPY acima restaurou o package.json original (com vitest 4.x). Como apps/agent e workspace
+# da raiz, o npm resolve a arvore da raiz inteira e cai no mesmo bug do arborist (edgesOut).
+# Remove as devDependencies de novo antes de instalar o agente.
+RUN npm pkg delete devDependencies && cd apps/agent && npm install --omit=dev --no-audit --no-fund
 
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
