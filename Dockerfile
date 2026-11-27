@@ -8,7 +8,10 @@ FROM base AS builder
 RUN apk --no-cache upgrade && apk --no-cache add python3 make g++ linux-headers
 
 COPY package.json ./
-RUN npm install
+# npm 10 (node:22-alpine) crasha com "Cannot read properties of null (reading 'edgesOut')"
+# ao resolver vitest 4.x sem lockfile (package-lock.json esta no .gitignore).
+# O build do Next nao usa devDependencies (eslint/vitest), entao removemos antes de instalar.
+RUN npm pkg delete devDependencies && npm install
 
 COPY . ./
 
