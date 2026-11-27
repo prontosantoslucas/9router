@@ -8,29 +8,25 @@ const cfg = {
   PORT: parseInt(process.env.AGENT_PORT) || 3717,
   MAX_HISTORY: parseInt(process.env.MAX_HISTORY) || 20,
   QUOTA_RETRY_SEC: parseInt(process.env.QUOTA_RETRY_SEC) || 120,
-  // Ranking verificado por teste real contra o gateway em 2026-11-27 (157 modelos, 5 tokens cada):
-  // so 18 responderam 200; os demais devolveram 401/402/403/404/410/400. Esta lista so
-  // contem modelos que responderam 200 e aceitam `tools`.
-  //
-  // Criterios da ordem:
-  //  1. gh/* primeiro: ~1s, chamam ferramenta de forma confiavel.
-  //  2. Gemini depois: o free tier corta em ~20 req/dia por modelo, entao nao lidera.
-  //  3. `auto` por ultimo: roteado pelo gateway, mais lento (10s+).
-  //
-  // Fora da lista (testados em 2026-11-27):
-  //   kr/*  403 "bearer token invalid" -> reconectar a conta Kiro no gateway e recolocar aqui
-  //   nvidia/minimaxai/minimax-m3, kimchi/deepseek-v4-flash, kimchi/kimi-k2.7  410 (removidos)
-  //   oc/auto 400 · cc/cl/kc/gc/ag 401-403 · ollama 410
-  // O proxy (complete) bloqueia sozinho qualquer modelo que devolva 401/402/403/404/410 e
-  // segue para o proximo; esta lista so evita pagar esse custo a cada boot.
+  // Ranking: SO modelos gratuitos, Claude ou Antigravity (decisao do dono, 2026-11-27).
+  // Verificado por teste real no gateway (109 modelos sondados, 5 tokens cada):
+  //   Claude/Kiro (kr/*)  403 "bearer token invalid" -> conta Kiro desconectada no gateway.
+  //                       Fica no topo de proposito: o 403 custa ~0,2s, o modelo e bloqueado
+  //                       pelo proxy e VOLTA SOZINHO quando a conta for reconectada.
+  //   Antigravity (ag/*)  todos dao timeout (40s) hoje -> so no fim, como ultimo recurso.
+  //   cc/* cl/* kc/*      401 (sem credencial).
+  //   gratuitos que respondem 200: gemini flash-lite (unico que chama tools 3/3),
+  //   groq gpt-oss-120b e gemini-3-flash (aceitam tools mas NAO chamaram nenhuma: 0/3).
+  // Removidos: gh/* (GitHub Copilot, pago) e `auto` (roteamento do gateway, pode cair em pago).
+  // Gemini free tier corta em ~20 req/dia por modelo; o proxy pula o que esgotar (429).
+  // O proxy (complete) bloqueia sozinho qualquer modelo que devolva 401/402/403/404/410.
   MODEL_RANKING: (process.env.MODEL_RANKING || [
-    "gh/gpt-4o",                            // ~1.0s · tools ok
-    "gh/gpt-4o-mini",                       // ~0.8s · tools ok
-    "gh/gpt-4.1",                           // ~0.8-3s · tools ok
-    "gemini/gemini-3.1-flash-lite-preview", // ~1-2s · tools ok · free tier 20 req/dia
-    "groq/openai/gpt-oss-120b",             // ~0.5s
-    "gemini/gemini-3-flash-preview",        // ~0.7s · free tier 20 req/dia
-    "auto",                                 // roteado pelo gateway (lento, ultimo recurso)
+    "kr/claude-haiku-4.5",                  // Claude · hoje 403 (reconectar Kiro) · ~1.8s quando vivo
+    "kr/claude-sonnet-4.5",                 // Claude · hoje 403 · melhor qualidade quando vivo
+    "gemini/gemini-3.1-flash-lite-preview", // gratis · ~0.7s · tools 3/3 · 20 req/dia
+    "groq/openai/gpt-oss-120b",             // gratis · ~0.5s · sem tool_call nos testes
+    "gemini/gemini-3-flash-preview",        // gratis · ~1.2s · sem tool_call nos testes · 20 req/dia
+    "ag/claude-sonnet-4-6",                 // Antigravity · hoje timeout (12s) · ultimo recurso
   ].join(","))
     .split(",")
     .map((m) => m.trim())
