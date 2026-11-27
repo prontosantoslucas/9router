@@ -148,6 +148,7 @@ async function complete(messages, opts = {}) {
     if (models.length === 0) throw new Error("Nenhum modelo disponível" + (hasVision ? " com visão" : ""));
 
     const timeoutMs = opts.timeoutMs || 12000;
+    let lastStatus = null; // ultimo HTTP de erro de um modelo (vai na mensagem final)
 
     for (const model of models) {
       let attempts = 0;
@@ -176,9 +177,13 @@ async function complete(messages, opts = {}) {
               await new Promise((r) => setTimeout(r, 500 * Math.pow(2, attempts)));
               continue;
             }
-            if ([429, 402, 403, 413].includes(res.status)) { markExhausted(model); break; }
-            if (res.status >= 500 || res.status === 400) break;
-            throw new Error(`HTTP ${res.status}`);
+            lastStatus = res.status;
+            // 401/404/410 = modelo removido ("Gone") ou sem credencial no upstream. Antes caia
+            // no `throw` e ABORTAVA a cadeia inteira: um unico modelo com 410 no ranking
+            // derrubava o pedido mesmo havendo modelos funcionando mais adiante.
+            // Agora o modelo e bloqueado e o proximo da fila e tentado.
+            if ([429, 402, 403, 413, 401, 404, 410].includes(res.status)) { markExhausted(model); break; }
+            break; // 400, 5xx e demais erros por modelo: tenta o proximo
           }
 
           const data = await res.json();
@@ -207,7 +212,8 @@ async function complete(messages, opts = {}) {
         }
       }
     }
-    throw new Error(opts.model ? `Modelo "${opts.model}" falhou` : "Todos os modelos falharam");
+    const detail = lastStatus ? ` (ultimo erro: HTTP ${lastStatus})` : "";
+    throw new Error((opts.model ? `Modelo "${opts.model}" falhou` : "Todos os modelos falharam") + detail);
   } finally {
     release();
   }

@@ -8,33 +8,29 @@ const cfg = {
   PORT: parseInt(process.env.AGENT_PORT) || 3717,
   MAX_HISTORY: parseInt(process.env.MAX_HISTORY) || 20,
   QUOTA_RETRY_SEC: parseInt(process.env.QUOTA_RETRY_SEC) || 120,
-  // Ordem verificada por teste real contra o gateway em 2026-08-17: 60+ modelos
-  // chamados com 5 tokens cada, latência medida. O default anterior listava
-  // modelos inexistentes neste gateway (`gpt-4o-mini`, `claude-3-5-sonnet`,
-  // `deepseek-chat`, `opencode/*`) — sem MODEL_RANKING no env, NADA funcionava.
+  // Ranking verificado por teste real contra o gateway em 2026-11-27 (157 modelos, 5 tokens cada):
+  // so 18 responderam 200; os demais devolveram 401/402/403/404/410/400. Esta lista so
+  // contem modelos que responderam 200 e aceitam `tools`.
   //
-  // Critérios da ordem:
-  //  1. Kiro primeiro: 34/34 modelos com cota, e é onde o Claude está vivo.
-  //  2. Diversidade de provedor entre as primeiras posições — se a conta de um
-  //     provedor cair (foi o que aconteceu com Gemini e Antigravity), o
-  //     fallback não cai junto.
-  //  3. Gemini por ÚLTIMO: funciona, mas o free tier corta em 20 req/dia por
-  //     modelo. Como líder ele esgota a cota e derruba o agente no meio do dia.
+  // Criterios da ordem:
+  //  1. gh/* primeiro: ~1s, chamam ferramenta de forma confiavel.
+  //  2. Gemini depois: o free tier corta em ~20 req/dia por modelo, entao nao lidera.
+  //  3. `auto` por ultimo: roteado pelo gateway, mais lento (10s+).
   //
-  // Fora da lista, verificados sem cota/credencial nesta conta:
-  //   ag/antigravity 429 em TODOS (conta esgotada, inclusive os Claude)
-  //   cc 401 · gh 403 sem licença Copilot · cl 402 · kc 402 · ds 402 sem saldo
-  //   groq 404 (modelos descontinuados) · ollama 410 · gc 404 · nvidia/deepseek-* 410
+  // Fora da lista (testados em 2026-11-27):
+  //   kr/*  403 "bearer token invalid" -> reconectar a conta Kiro no gateway e recolocar aqui
+  //   nvidia/minimaxai/minimax-m3, kimchi/deepseek-v4-flash, kimchi/kimi-k2.7  410 (removidos)
+  //   oc/auto 400 · cc/cl/kc/gc/ag 401-403 · ollama 410
+  // O proxy (complete) bloqueia sozinho qualquer modelo que devolva 401/402/403/404/410 e
+  // segue para o proximo; esta lista so evita pagar esse custo a cada boot.
   MODEL_RANKING: (process.env.MODEL_RANKING || [
-    "kr/claude-haiku-4.5",                  // ~1.8s · Claude, rápido — cavalo de batalha
-    "nvidia/minimaxai/minimax-m3",          // ~0.8s · outro provedor (diversidade)
-    "kimchi/deepseek-v4-flash",             // ~1.2s · outro provedor
-    "kr/claude-sonnet-4.5",                 // ~3.7s · melhor qualidade disponível
-    "kr/glm-5",                             // ~1.0s
-    "kr/deepseek-3.2",                      // ~1.2s
-    "kimchi/kimi-k2.7",                     // ~1.7s
-    "oc/auto",                              // ~2.0s
-    "gemini/gemini-3.1-flash-lite-preview", // último: free tier, 20 req/dia
+    "gh/gpt-4o",                            // ~1.0s · tools ok
+    "gh/gpt-4o-mini",                       // ~0.8s · tools ok
+    "gh/gpt-4.1",                           // ~0.8-3s · tools ok
+    "gemini/gemini-3.1-flash-lite-preview", // ~1-2s · tools ok · free tier 20 req/dia
+    "groq/openai/gpt-oss-120b",             // ~0.5s
+    "gemini/gemini-3-flash-preview",        // ~0.7s · free tier 20 req/dia
+    "auto",                                 // roteado pelo gateway (lento, ultimo recurso)
   ].join(","))
     .split(",")
     .map((m) => m.trim())
